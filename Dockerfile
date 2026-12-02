@@ -6,6 +6,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY server/package.json server/
 COPY web/package.json web/
+COPY studio/package.json studio/
 RUN npm ci
 COPY . .
 RUN npm run build
@@ -22,9 +23,13 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY server/package.json server/
 COPY web/package.json web/
+COPY studio/package.json studio/
 RUN npm ci --omit=dev --workspace server && npm cache clean --force
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/web/dist web/dist
+COPY --from=build /app/studio/dist studio/dist
+COPY studio/bin studio/bin
+COPY studio/py studio/py
 ENV NODE_ENV=production \
     AGENTOS_DATA_DIR=/data \
     AGENTOS_HOST=0.0.0.0 \

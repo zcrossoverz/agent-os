@@ -14,7 +14,7 @@ You talk to an AI project manager. It plans, splits the work into tasks, hands t
 [![Tests](https://img.shields.io/badge/tests-35%20passing-22c55e?style=flat-square)](docs/verification.md)
 [![Status](https://img.shields.io/badge/status-v0.1-f59e0b?style=flat-square)](docs/roadmap.md)
 
-[Quick start](#-quick-start) · [How it works](#-how-it-works) · [Cloud mode](docs/cloud.md) · [Deploy](docs/operations.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md)
+[Quick start](#-quick-start) · [How it works](#-how-it-works) · [Studio](docs/studio.md) · [Cloud mode](docs/cloud.md) · [Deploy](docs/operations.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md)
 
 <img src="docs/screenshots/overview.png" alt="AgentOS operations view: KPIs, run lanes per agent, tasks completed and an agent table" width="900" />
 
@@ -45,6 +45,7 @@ Running several coding agents at once turns you into a switchboard: copy this pl
 | **Guardrails** | Loop guard for agent ping-pong, hourly run budgets, per-account concurrency, bounded auto-continuation, a global pause. |
 | **Reliability** | Usage limits pause an account until its window resets. Lost or crashed runs hand their work back. Sessions resume when possible and rebuild context when not. |
 | **Operations view** | Run lanes per agent on a time axis (see concurrency, idle gaps and failures at a glance), KPIs with deltas, tasks completed, and per-agent utilisation. |
+| **Studio** | Projects can be animation channels: a production crew, episodes that move through a pipeline with approval gates (or full auto, logged), media previews played in the dashboard, an asset license log, and the `agentos-studio` toolkit (pluggable TTS with Kokoro by default, captions, lip-sync, mix, loudness). See [docs/studio.md](docs/studio.md). |
 | **Dashboard** | Attention center, board, task detail, chat, agents, approvals and decision log, runs with live logs and "why it ran", activity, docs, git, settings. Works on phones too. |
 
 <table>
