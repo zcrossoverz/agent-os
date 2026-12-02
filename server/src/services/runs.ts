@@ -163,7 +163,7 @@ export class RunService {
           maxTurns: 80,
           timeoutSec: this.core.config.runTimeoutSec,
         },
-        project: { id: project.id, key: project.key, slug: project.slug, repoUrl: project.repo_url, baseBranch: project.base_branch, pushOnMerge: project.push_on_merge },
+        project: { id: project.id, key: project.key, slug: project.slug, repoUrl: project.repo_url, baseBranch: project.base_branch, pushOnMerge: project.push_on_merge, kind: project.kind, studio: project.kind === 'studio' ? project.studio : undefined },
         mcp: { url: `${this.core.config.publicUrl.replace(/\/$/, '')}/mcp`, token },
       };
       if (run.kind === 'merge') {

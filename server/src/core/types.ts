@@ -13,6 +13,7 @@ export type MergePolicy = 'auto' | 'owner_approval';
 export type AccountStatus = 'unknown' | 'ready' | 'auth_required' | 'rate_limited' | 'billing_blocked' | 'error';
 export type Provider = 'claude-code' | 'claude-cloud' | 'mock';
 export type WorkspaceMode = 'runner' | 'github';
+export type ProjectKind = 'software' | 'studio';
 
 export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 export type RunErrorKind =
@@ -63,6 +64,9 @@ export interface Project {
   merge_policy: MergePolicy;
   push_on_merge: boolean;
   workspace_mode: WorkspaceMode;
+  kind: ProjectKind;
+  /** Studio settings; only meaningful when kind = studio. See services/studio.ts. */
+  studio: Record<string, any>;
   has_github_token: boolean;
   limits: ProjectLimits;
   task_seq: number;
@@ -168,6 +172,10 @@ export interface Task {
   created_at: string;
   updated_at: string;
   completed_at: string | null;
+  /** Studio pipeline stage key (e.g. P4), null for ordinary tasks. */
+  stage: string | null;
+  /** Studio approval gate: the owner approves the stage's output before it completes. */
+  gate: boolean;
   depends_on?: string[];
 }
 
@@ -291,6 +299,7 @@ export type ApprovalKind =
   | 'permission'
   | 'merge'
   | 'plan'
+  | 'gate'
   | 'other';
 
 export interface Approval {
@@ -368,6 +377,8 @@ export interface RunAssignment {
     repoUrl: string | null;
     baseBranch: string;
     pushOnMerge: boolean;
+    kind?: ProjectKind;
+    studio?: Record<string, any>;
   };
   agent?: {
     id: string;
@@ -419,4 +430,44 @@ export interface RunnerHeartbeat {
   info: Record<string, unknown>;
   accounts: { id: string; auth: AuthSnapshot }[];
   activeRunIds: string[];
+}
+
+export type MediaKind = 'video' | 'audio' | 'image' | 'subtitle' | 'document' | 'other';
+
+export interface Media {
+  id: string;
+  project_id: string;
+  task_id: string | null;
+  run_id: string | null;
+  agent_id: string | null;
+  kind: MediaKind;
+  label: string;
+  rel_path: string;
+  upload: boolean;
+  status: 'pending' | 'uploaded' | 'local' | 'failed';
+  status_detail: string | null;
+  mime: string | null;
+  size: number | null;
+  sha256: string | null;
+  runner_path: string | null;
+  meta: Record<string, any>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AssetLicense {
+  id: string;
+  project_id: string;
+  task_id: string | null;
+  asset_path: string;
+  kind: 'music' | 'sfx' | 'font' | 'image' | 'footage' | 'other';
+  title: string;
+  author: string | null;
+  source: string;
+  source_url: string | null;
+  license: string;
+  license_url: string | null;
+  attribution: string | null;
+  logged_by: string;
+  created_at: string;
 }

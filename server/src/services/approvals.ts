@@ -3,7 +3,7 @@ import { toApproval } from '../core/mappers.js';
 import type { Approval, ApprovalKind } from '../core/types.js';
 import { badRequest, isoAfter, newId, notFound, nowIso, truncate } from '../util/util.js';
 
-export const APPROVAL_KINDS: ApprovalKind[] = ['decision', 'architecture', 'security', 'destructive', 'production', 'permission', 'merge', 'plan', 'other'];
+export const APPROVAL_KINDS: ApprovalKind[] = ['decision', 'architecture', 'security', 'destructive', 'production', 'permission', 'merge', 'plan', 'gate', 'other'];
 
 export interface ApprovalRequest {
   projectId: string;
@@ -115,6 +115,7 @@ export class ApprovalService {
           });
         }
         break;
+      case 'gate':
       case 'merge': {
         const t = this.core.tasks.find(a.task_id);
         if (!t) break;
@@ -127,11 +128,15 @@ export class ApprovalService {
             this.core.messaging.enqueue(t.project_id, t.assignee_id, 'changes_requested', {
               refId: `${t.id}:${a.id}`,
               taskId: t.id,
-              summary: `The owner declined to merge ${t.key}${note ? `: ${note}` : ''}. Address the feedback and submit_for_review again.`,
+              summary:
+                a.kind === 'gate'
+                  ? `The owner sent ${t.key} back at the ${t.stage ?? 'stage'} gate${note ? `: ${note}` : ''}. Revise the output, register new previews, and submit_for_review again.`
+                  : `The owner declined to merge ${t.key}${note ? `: ${note}` : ''}. Address the feedback and submit_for_review again.`,
               wake: true,
             });
           }
         }
+        if (a.kind === 'gate') this.recordDecision(a, decision, note);
         this.core.bus.change({ topic: 'tasks', projectId: t.project_id, id: t.id });
         break;
       }

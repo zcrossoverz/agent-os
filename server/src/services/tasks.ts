@@ -311,6 +311,9 @@ export class TaskService {
           summary: `${this.core.actorLabel(actor)} requests your review of ${t.key} "${t.title}" on branch ${branch}`,
           wake: true,
         });
+      } else if (t.gate) {
+        // Gated studio stage with no reviewer agent: the owner's gate review covers both.
+        this.core.studio.openGate(this.get(id), actor, summary);
       } else {
         // Nobody else can review: the owner reviews via an approval.
         this.core.approvals.request(
@@ -382,6 +385,10 @@ export class TaskService {
 
   /** Approved work gets merged into the base branch — directly or after owner approval. */
   requestMerge(t: Task, actor: string) {
+    if (t.gate) {
+      this.core.studio.openGate(t, actor, this.lastSubmitSummary(t.id));
+      return;
+    }
     const project = this.core.projects.get(t.project_id);
     const branch = t.branch ?? this.branchName(t);
     if (project.merge_policy === 'owner_approval' || project.autonomy === 'supervised') {
@@ -401,6 +408,16 @@ export class TaskService {
     } else {
       this.db.update('tasks', t.id, { merge_state: 'queued', branch, updated_at: nowIso() });
       this.core.runs.enqueueMerge(this.get(t.id));
+    }
+  }
+
+  /** The assignee's latest submit_for_review summary (shown on studio gate approvals). */
+  private lastSubmitSummary(taskId: string): string | undefined {
+    const r = this.db.get<{ data: string }>("SELECT data FROM activity WHERE subject_id = ? AND type = 'task.submitted' ORDER BY id DESC LIMIT 1", taskId);
+    try {
+      return r ? (JSON.parse(r.data).summary as string | undefined) : undefined;
+    } catch {
+      return undefined;
     }
   }
 

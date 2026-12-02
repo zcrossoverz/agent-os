@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import type { AuthSnapshot, RunAssignment, RunCompletion, RunnerEvent, RunnerHeartbeat } from '../core/types.js';
 import { log, nowIso, sleep } from '../util/util.js';
 import { buildChildEnv, preflightAuth, readLocalOauthToken } from './billing-guard.js';
@@ -201,6 +203,37 @@ export class Runner {
     this.active.delete(a.run.id);
   }
 
+  /** Upload (or describe) the files the agent registered with register_media during this run. */
+  private async uploadMedia(runId: string, workspace: string, emit: (t: RunnerEvent['type'], d: Record<string, unknown>) => void) {
+    const { data: items } = await this.api<{ id: string; path: string; upload: boolean; maxBytes: number }[]>('GET', `/api/runner/v1/runs/${runId}/media`);
+    for (const m of items ?? []) {
+      const abs = path.resolve(workspace, m.path);
+      const rel = path.relative(workspace, abs);
+      try {
+        if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('path is outside the worktree');
+        if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) throw new Error(`file not found: ${m.path}`);
+        const size = fs.statSync(abs).size;
+        if (!m.upload || size > m.maxBytes) {
+          await this.api('POST', `/api/runner/v1/media/${m.id}/local`, { size, runnerPath: abs, detail: m.upload ? `Larger than the upload limit (${Math.round(m.maxBytes / 1048576)} MB); kept on the runner` : undefined });
+          emit('status', { phase: 'media', id: m.id, path: m.path, result: 'kept on runner', size });
+          continue;
+        }
+        const res = await fetch(`${this.opts.serverUrl.replace(/\/$/, '')}/api/runner/v1/media/${m.id}`, {
+          method: 'PUT',
+          headers: { authorization: `Bearer ${this.opts.token}`, 'content-type': 'application/octet-stream', 'content-length': String(size), 'x-runner-path': encodeURIComponent(abs) },
+          body: Readable.toWeb(fs.createReadStream(abs)) as any,
+          duplex: 'half',
+        } as RequestInit);
+        if (!res.ok) throw new Error(`upload → ${res.status}: ${(await res.text()).slice(0, 300)}`);
+        emit('status', { phase: 'media', id: m.id, path: m.path, result: 'uploaded', size });
+      } catch (e) {
+        const detail = (e as Error).message;
+        emit('warning', { message: `Media ${m.path}: ${detail}` });
+        await this.api('POST', `/api/runner/v1/media/${m.id}/failed`, { detail }).catch(() => {});
+      }
+    }
+  }
+
   private async executeMerge(a: RunAssignment, emit: (t: RunnerEvent['type'], d: Record<string, unknown>) => void): Promise<RunCompletion> {
     emit('status', { phase: 'merging', branch: a.merge!.branch, base: a.project.baseBranch });
     const report = await this.workspaces.merge(a.project, a.merge!);
@@ -229,7 +262,7 @@ export class Runner {
       configDir,
       oauthToken: account.provider === 'claude-code' ? readLocalOauthToken(configDir) : null,
       noProxyHosts: [mcpHost, 'localhost', '127.0.0.1'],
-      extra: { ...agentIdentity(agent.name, agent.slug), AGENTOS_RUN_ID: a.run.id, AGENTOS_AGENT: agent.slug },
+      extra: { ...agentIdentity(agent.name, agent.slug), AGENTOS_RUN_ID: a.run.id, AGENTOS_AGENT: agent.slug, ...(a.project.kind === 'studio' ? studioEnv(a.project.studio) : {}) },
     });
 
     if (account.provider === 'claude-code') {
@@ -254,8 +287,34 @@ export class Runner {
       timeoutSec: a.run.timeoutSec,
     });
     if (completion.errorKind === 'auth' || completion.errorKind === 'billing_guard') this.authCache.delete(account.id);
+    if (a.project.kind === 'studio') await this.uploadMedia(a.run.id, workspace, emit).catch((e) => emit('warning', { message: `Media upload failed: ${(e as Error).message}` }));
     const report = await this.workspaces.report(workspace, repo, before, agentIdentity(agent.name, agent.slug).GIT_AUTHOR_EMAIL);
     emit('git', { branch: report.branch, head: report.head, dirty: report.dirty, commits: report.commits?.length ?? 0 });
     return { ...completion, git: report };
   }
+}
+
+/**
+ * Environment for studio runs: the agentos-studio CLI on PATH, the studio defaults, and any
+ * runner-local studio variables (AGENTOS_STUDIO_*, plus names listed in AGENTOS_STUDIO_ENV, e.g.
+ * KOKORO_PYTHON or a TTS provider key the owner chose to expose to agents).
+ */
+export function studioEnv(studio: Record<string, any> | undefined): Record<string, string> {
+  const env: Record<string, string> = {};
+  const binDir = process.env.AGENTOS_STUDIO_BIN ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../studio/bin');
+  if (fs.existsSync(binDir)) env.PATH = `${binDir}${path.delimiter}${process.env.PATH ?? ''}`;
+  const tts = studio?.tts ?? {};
+  if (tts.provider) env.AGENTOS_STUDIO_TTS_PROVIDER = String(tts.provider);
+  if (tts.voice) env.AGENTOS_STUDIO_VOICE = String(tts.voice);
+  if (tts.speed) env.AGENTOS_STUDIO_SPEED = String(tts.speed);
+  const loud = studio?.loudness ?? {};
+  if (loud.integratedLufs !== undefined) env.AGENTOS_STUDIO_LUFS = String(loud.integratedLufs);
+  if (loud.truePeakDb !== undefined) env.AGENTOS_STUDIO_TP = String(loud.truePeakDb);
+  const names = (process.env.AGENTOS_STUDIO_ENV ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v === undefined) continue;
+    if (k.startsWith('AGENTOS_STUDIO_') && k !== 'AGENTOS_STUDIO_ENV' && k !== 'AGENTOS_STUDIO_BIN' && !(k in env)) env[k] = v;
+    else if (names.includes(k)) env[k] = v;
+  }
+  return env;
 }

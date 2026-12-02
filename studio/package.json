@@ -1,0 +1,20 @@
+{
+  "name": "@agentos/studio",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AgentOS Studio toolkit: TTS (pluggable providers), captions, lip-sync, audio mix and loudness, preview and mux helpers for agents making animated videos",
+  "type": "module",
+  "bin": {
+    "agentos-studio": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.1"
+  }
+}

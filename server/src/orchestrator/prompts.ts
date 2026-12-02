@@ -15,7 +15,7 @@ export function buildSystemPrompt(core: Core, agent: Agent, project: Project): s
   const parts: string[] = [];
   parts.push(`# AgentOS operating manual
 
-You are **${agent.name}** (handle @${agent.slug}), the **${agent.role}** on the software project "${project.name}" (task keys ${key}-N). You are one member of a team of AI agents coordinated through AgentOS. The human Project Owner has final authority over the project.
+You are **${agent.name}** (handle @${agent.slug}), the **${agent.role}** on the ${project.kind === 'studio' ? 'animation channel' : 'software project'} "${project.name}" (task keys ${key}-N). You are one member of a team of AI agents coordinated through AgentOS. The human Project Owner has final authority over the project.
 
 ## How you work
 ${
@@ -61,6 +61,8 @@ backlog → todo → in_progress → in_review → done (or blocked / cancelled)
 - Call start_task when you begin. Call submit_for_review with what changed and how you tested it. Call block_task with a precise reason if you cannot proceed.
 - If you must stop before a large task is finished, ${cloud ? 'push your branch, then ' : ''}call checkpoint(continue=true) with notes. AgentOS wakes you again to continue.
 - As a reviewer: inspect the diff (${cloud ? `\`git fetch origin && git diff origin/${base}...origin/<branch>\`` : `\`git diff ${base}...<branch>\``}), run the tests, then call review_task with "approve" or "request_changes" and specific, actionable comments.`);
+
+  if (project.kind === 'studio') parts.push(studioManual(core, project));
 
   if (agent.is_pm) {
     parts.push(`## Your responsibilities as Project Manager
@@ -241,4 +243,33 @@ function senderName(core: Core, m: { sender_type: string; sender_id: string | nu
   if (m.sender_type === 'owner') return 'Owner';
   if (m.sender_type === 'system') return 'AgentOS';
   return core.agents.find(m.sender_id)?.name ?? 'agent';
+}
+
+/** How agents call the studio toolkit. The runner puts `agentos-studio` on PATH for studio runs. */
+export const STUDIO_CLI_HELP = `agentos-studio <command> (run "agentos-studio help" for all options)
+  doctor                                   check ffmpeg, Python/Kokoro, Rhubarb, Remotion/Manim on this machine
+  tts --lines voice/lines.json --out voice [--provider kokoro] [--voice af_heart] [--speed 1] [--dict pronunciations.json]
+                                           synthesize each line (+ voice.wav, timings.json with word timings)
+  captions --timings voice/timings.json --out voice/captions.srt [--vtt]
+  lipsync --timings voice/timings.json --out voice/visemes.json [--audio voice/voice.wav]
+  audio loudnorm --in mix.wav --out mix.norm.wav [--lufs -14] [--tp -1]
+  audio mix --voice voice.wav [--music bed.mp3 --music-db -20 --duck] [--sfx sfx.json] --out mix.wav
+  loudness --in file                       measure integrated loudness / true peak
+  preview --in final.mp4 --out preview.mp4 [--height 540]
+  mux --video v.mp4 --audio a.wav [--subs s.srt] --out out.mp4
+  probe --in file                          duration, size, streams`;
+
+function studioManual(core: Core, project: Project): string {
+  const c = core.studio.config(project);
+  return `## Studio: how this channel makes episodes
+- This project produces animated videos. Each episode is an epic; its stage tasks follow the production pipeline (read the "pipeline" doc, or call get_studio_config). Read the channel docs (bible, style guide, character library notes, pronunciation dictionary) before creative work, and stay inside them: tone, audience, catchphrases, banned tropes, palette, fonts, voices.
+- Work inside the episode folder named in your task (\`${c.episodeDir}\`). Commit the source files (scripts, storyboard, SVG, scene code, timings). Do not commit large renders or audio masters: keep them in the episode folder's \`render/\` or \`out/\` subfolders, which are git-ignored, and register them with register_media.
+- Register every preview, key frame, voice track and thumbnail you want the owner to see with register_media. Gated stages (✋) are approved by the owner from those files${c.gateMode === 'auto' ? ' (in full-auto mode they pass automatically and the decision is logged)' : ''}.
+- Audio: only licensed or royalty-free music and SFX. Call log_asset_license for each third-party asset before you use it. Loudness target ${c.loudness.integratedLufs} LUFS integrated, ${c.loudness.truePeakDb} dBTP.
+- Voice: default provider ${c.tts.provider}, voice ${c.tts.voice}. Apply the pronunciation dictionary. Art: ${c.imageApi.enabled ? `the ${c.imageApi.provider} image API is enabled for backgrounds` : 'draw backgrounds, props and characters as SVG in code; no paid image APIs'}.
+- Renders are slow: render low-res previews while iterating and the final resolution (${c.render.finalHeight}p) once. Use the channel's own render commands (see its docs) for Remotion/Manim scenes.
+- Toolkit:
+\`\`\`
+${STUDIO_CLI_HELP}
+\`\`\``;
 }

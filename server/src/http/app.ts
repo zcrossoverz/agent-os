@@ -12,6 +12,7 @@ import { HttpError, badRequest, forbidden, log, sleep, truncate } from '../util/
 import { ROLE_PRESETS } from '../services/agents.js';
 import { APPROVAL_KINDS } from '../services/approvals.js';
 import { buildMetrics } from '../services/metrics.js';
+import { DEFAULT_PIPELINE, DEFAULT_STUDIO_CONFIG, STUDIO_ROLES } from '../services/studio.js';
 import { ROUTINE_PROMPT, cloudRepoFiles, isPubliclyReachable, publicHost } from '../orchestrator/cloud.js';
 
 export const VERSION = '0.1.0';
@@ -27,6 +28,9 @@ const bearer = (req: FastifyRequest) => {
 
 export async function buildApp(core: Core, auth: OwnerAuth): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, bodyLimit: 5 * 1024 * 1024, trustProxy: true });
+
+  // Runner media uploads stream straight to disk instead of being buffered.
+  app.addContentTypeParser('application/octet-stream', (_req, payload, done) => done(null, payload));
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof HttpError) return reply.status(err.status).send({ error: err.message, code: err.code });
@@ -214,6 +218,7 @@ export async function buildApp(core: Core, auth: OwnerAuth): Promise<FastifyInst
     merge_policy: z.enum(['auto', 'owner_approval']).optional(),
     push_on_merge: z.boolean().optional(),
     workspace_mode: z.enum(['runner', 'github']).optional(),
+    kind: z.enum(['software', 'studio']).optional(),
     github_token: z.string().max(500).nullable().optional(),
     limits: z
       .object({
@@ -437,6 +442,88 @@ export async function buildApp(core: Core, auth: OwnerAuth): Promise<FastifyInst
     };
   });
 
+  // ---------------------------------------------------------------- studio
+
+  const stageSchema = z.object({
+    key: z.string().min(1).max(24),
+    title: z.string().min(1).max(120),
+    role: z.string().min(1).max(24),
+    reviewer: z.string().max(24).optional(),
+    gate: z.boolean(),
+    description: z.string().max(20000),
+    acceptance: z.string().max(20000),
+  });
+  const studioConfigSchema = z
+    .object({
+      pipeline: z.array(stageSchema).min(1).max(40),
+      gateMode: z.enum(['manual', 'auto']),
+      episodeDir: z.string().min(1).max(200),
+      tts: z.object({ provider: z.string().min(1).max(40), voice: z.string().min(1).max(80), speed: z.number().min(0.5).max(2), lang: z.string().max(8) }).partial(),
+      render: z.object({ previewHeight: z.number().int().min(144).max(2160), finalHeight: z.number().int().min(360).max(4320), fps: z.number().int().min(12).max(120), aspect: z.string().max(10) }).partial(),
+      loudness: z.object({ integratedLufs: z.number().min(-40).max(-5), truePeakDb: z.number().min(-9).max(0), lra: z.number().min(1).max(30) }).partial(),
+      imageApi: z.object({ enabled: z.boolean(), provider: z.string().max(40).nullable() }).partial(),
+      maxUploadMb: z.number().int().min(1).max(20000),
+    })
+    .partial();
+
+  app.get('/api/studio/presets', async () => ({ roles: STUDIO_ROLES, pipeline: DEFAULT_PIPELINE, config: DEFAULT_STUDIO_CONFIG }));
+  app.post('/api/studio/channels', async (req) => {
+    const body = parse(
+      z.object({
+        name: z.string().min(1).max(100),
+        key: z.string().max(10).optional(),
+        description: z.string().max(20000).optional(),
+        repo_url: z.string().max(1000).nullable().optional(),
+        base_branch: z.string().max(100).optional(),
+        runner_id: z.string().nullable().optional(),
+        account_id: z.string().nullable().optional(),
+        autonomy: z.enum(['paused', 'supervised', 'autonomous']).optional(),
+        studio: studioConfigSchema.optional(),
+        docs: z.record(z.string(), z.object({ title: z.string().min(1).max(200), body: z.string().max(500_000) })).optional(),
+      }),
+      req.body,
+    );
+    return core.studio.createChannel(body as any);
+  });
+  app.get('/api/projects/:id/studio', async (req) => core.studio.config(core.projects.get((req.params as any).id)));
+  app.patch('/api/projects/:id/studio', async (req) => core.studio.updateConfig(core.projects.get((req.params as any).id).id, parse(studioConfigSchema, req.body) as any));
+  app.get('/api/projects/:id/episodes', async (req) => core.studio.episodes(core.projects.get((req.params as any).id).id));
+  app.post('/api/projects/:id/episodes', async (req) => {
+    const body = parse(z.object({ title: z.string().min(1).max(200), code: z.string().max(16).optional(), brief: z.string().max(50000).optional(), start_stage: z.string().max(24).optional(), priority: z.number().int().min(0).max(3).optional() }), req.body);
+    return core.studio.createEpisode(core.projects.get((req.params as any).id).id, body);
+  });
+  app.get('/api/episodes/:id', async (req) => core.studio.episode((req.params as any).id));
+  app.get('/api/projects/:id/media', async (req) => {
+    const q = req.query as any;
+    return core.studio.listMedia({ projectId: core.projects.get((req.params as any).id).id, kind: q.kind, limit: q.limit ? Number(q.limit) : undefined });
+  });
+  app.get('/api/tasks/:id/media', async (req) => core.studio.mediaForTask((req.params as any).id));
+  app.get('/api/projects/:id/licenses', async (req) => core.studio.listLicenses(core.projects.get((req.params as any).id).id));
+
+  // Serves uploaded media with HTTP range support so <video> can seek.
+  app.get('/api/media/:id/file', async (req, reply) => {
+    const f = core.studio.mediaFile((req.params as any).id);
+    reply.header('accept-ranges', 'bytes');
+    reply.header('content-type', f.mime);
+    reply.header('cache-control', 'private, max-age=3600');
+    if ((req.query as any).download) reply.header('content-disposition', `attachment; filename="${path.basename(f.path)}"`);
+    const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
+    if (range && f.size > 0) {
+      let start = range[1] ? Number(range[1]) : NaN;
+      let end = range[2] ? Number(range[2]) : f.size - 1;
+      if (Number.isNaN(start)) {
+        start = Math.max(0, f.size - end);
+        end = f.size - 1;
+      }
+      end = Math.min(end, f.size - 1);
+      if (start > end || start >= f.size) return reply.status(416).header('content-range', `bytes */${f.size}`).send();
+      reply.status(206).header('content-range', `bytes ${start}-${end}/${f.size}`).header('content-length', end - start + 1);
+      return reply.send(fs.createReadStream(f.path, { start, end }));
+    }
+    reply.header('content-length', f.size);
+    return reply.send(fs.createReadStream(f.path));
+  });
+
   // ---------------------------------------------------------------- runner protocol
 
   const runnerAuth = (req: FastifyRequest) => {
@@ -492,6 +579,32 @@ export async function buildApp(core: Core, auth: OwnerAuth): Promise<FastifyInst
     const runner = runnerAuth(req);
     const r = core.runs.complete((req.params as any).id, req.body as RunCompletion, runner.id);
     return { ok: true, status: r.status };
+  });
+
+  // Studio media: after a run, the runner uploads the files its agent registered.
+  app.get('/api/runner/v1/runs/:id/media', async (req) => {
+    const runner = runnerAuth(req);
+    return core.studio.pendingForRun((req.params as any).id, runner.id);
+  });
+  app.put('/api/runner/v1/media/:id', async (req) => {
+    const runner = runnerAuth(req);
+    const body = req.body as any;
+    if (!body || typeof body.pipe !== 'function') throw badRequest('Send the file as application/octet-stream');
+    const runnerPath = typeof req.headers['x-runner-path'] === 'string' ? decodeURIComponent(req.headers['x-runner-path'] as string) : undefined;
+    const m = await core.studio.storeUpload((req.params as any).id, runner.id, body, { runnerPath });
+    return { id: m.id, status: m.status, size: m.size };
+  });
+  app.post('/api/runner/v1/media/:id/local', async (req) => {
+    const runner = runnerAuth(req);
+    const b = parse(z.object({ size: z.number().int().min(0).optional(), runnerPath: z.string().max(2000).optional(), detail: z.string().max(1000).optional() }), req.body);
+    const m = core.studio.markLocal((req.params as any).id, runner.id, b);
+    return { id: m.id, status: m.status };
+  });
+  app.post('/api/runner/v1/media/:id/failed', async (req) => {
+    const runner = runnerAuth(req);
+    const b = parse(z.object({ detail: z.string().max(2000) }), req.body);
+    const m = core.studio.markFailed((req.params as any).id, runner.id, b.detail);
+    return { id: m.id, status: m.status };
   });
 
   // ---------------------------------------------------------------- MCP endpoint for agents
