@@ -1,0 +1,4 @@
+#!/bin/sh
+# Launcher the AgentOS runner puts on PATH for studio runs (works in Git Bash on Windows too).
+DIR="$(cd "$(dirname "$0")" && pwd)"
+exec node "$DIR/../dist/cli.js" "$@"

@@ -10,6 +10,7 @@ import {
   type Decision,
   type Doc,
   type InboxItem,
+  type Media,
   type Message,
   type Project,
   type Run,
@@ -26,6 +27,8 @@ export const toProject = (r: Row): Project => ({
   push_on_merge: b(r.push_on_merge),
   archived: b(r.archived),
   limits: { ...DEFAULT_LIMITS, ...parseJson(r.limits, {}) },
+  kind: (r.kind as any) ?? 'software',
+  studio: parseJson(r.studio, {}),
 });
 
 export const toAgent = (r: Row): Agent => ({ ...(r as any), is_pm: b(r.is_pm), enabled: b(r.enabled) });
@@ -43,7 +46,7 @@ export const toRunner = (r: Row): Runner => {
   return { ...(rest as any), info: parseJson(r.info, {}) };
 };
 
-export const toTask = (r: Row): Task => ({ ...(r as any), continue_requested: b(r.continue_requested) });
+export const toTask = (r: Row): Task => ({ ...(r as any), continue_requested: b(r.continue_requested), gate: b(r.gate), stage: (r.stage as string | null) ?? null });
 
 export const toConversation = (r: Row): Conversation => ({ ...(r as any), loop_guard_tripped: b(r.loop_guard_tripped) });
 
@@ -66,3 +69,8 @@ export const toApproval = (r: Row): Approval => ({ ...(r as any), payload: parse
 export const toDecision = (r: Row): Decision => r as any;
 export const toDoc = (r: Row): Doc => r as any;
 export const toActivity = (r: Row): ActivityEntry => ({ ...(r as any), data: parseJson(r.data, {}) });
+
+export const toMedia = (r: Row): Media => {
+  const { storage_path: _s, ...rest } = r;
+  return { ...(rest as any), upload: b(r.upload), meta: parseJson(r.meta, {}) };
+};

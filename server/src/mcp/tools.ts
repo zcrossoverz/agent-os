@@ -6,6 +6,7 @@ import { evaluatePermission } from '../orchestrator/policy.js';
 import { buildSystemPrompt } from '../orchestrator/prompts.js';
 import type { MessageTarget } from '../services/messaging.js';
 import { badRequest, truncate } from '../util/util.js';
+import { STUDIO_CLI_HELP } from '../orchestrator/prompts.js';
 
 export interface McpContext {
   core: Core;
@@ -351,6 +352,96 @@ export function buildMcpServer(core: Core, access: McpAccess): McpServer {
     }),
   );
 
+  if (project_kind(core, access) === 'studio') registerStudioTools();
+
+  function registerStudioTools() {
+    reg(
+      'get_studio_config',
+      { description: 'Studio settings for this channel: the production pipeline (stages, who does what, gates), voice/TTS defaults, render sizes, loudness target, episode folder layout, and how to use the agentos-studio CLI.', inputSchema: {} },
+      (() => {
+        const c = core.studio.config(project);
+        return {
+          channel: project.name,
+          gate_mode: c.gateMode,
+          autonomy: project.autonomy,
+          episode_dir: c.episodeDir,
+          pipeline: c.pipeline.map((st) => ({ key: st.key, title: st.title, who: `@${st.role}`, reviewer: st.reviewer ? `@${st.reviewer}` : null, gate: st.gate, done_when: st.acceptance })),
+          tts: c.tts,
+          render: c.render,
+          loudness: c.loudness,
+          paid_image_api: c.imageApi.enabled ? c.imageApi.provider : 'disabled: draw art as SVG in code',
+          cli: STUDIO_CLI_HELP,
+          docs: core.knowledge.listDocs(project.id).map((d) => d.slug),
+        };
+      }),
+    );
+
+    reg(
+      'register_media',
+      {
+        description:
+          'Register a file you produced in your worktree (preview video, voice track, key frames, thumbnail, subtitles) so the owner can watch it in the dashboard and at approval gates. AgentOS uploads it when your run ends, so register files you will not delete. Use upload=false for very large finals: only their metadata and runner path are recorded.',
+        inputSchema: {
+          path: z.string().describe('Path relative to your worktree, e.g. episodes/EP05-goosebumps/render/preview.mp4'),
+          label: z.string().optional().describe('Short human label, e.g. "Preview v2 (540p)"'),
+          kind: z.enum(['video', 'audio', 'image', 'subtitle', 'document', 'other']).optional(),
+          task: z.string().optional().describe('Task key; defaults to the task you are working on'),
+          upload: z.boolean().optional(),
+        },
+      },
+      ((a: { path: string; label?: string; kind?: any; task?: string; upload?: boolean }) => {
+        const m = core.studio.registerMedia(run, agent, a);
+        return { media: m.id, path: m.rel_path, kind: m.kind, note: m.upload ? 'Registered. It is uploaded when this run ends.' : 'Registered (kept on the runner; metadata only).' };
+      }),
+    );
+
+    reg(
+      'list_media',
+      { description: 'List registered media for a task or a whole episode (epic key), newest first.', inputSchema: { task: z.string().optional() } },
+      ((a: { task?: string }) => {
+        const items = a.task ? core.studio.mediaForTask(core.tasks.resolve(project.id, a.task).id) : core.studio.listMedia({ projectId: project.id, limit: 50 });
+        return items.map((m) => ({ id: m.id, task: core.tasks.find(m.task_id)?.key ?? null, kind: m.kind, label: m.label, path: m.rel_path, status: m.status, size: m.size, at: m.created_at }));
+      }),
+    );
+
+    reg(
+      'log_asset_license',
+      {
+        description:
+          'Log a third-party asset (music, SFX, font, image, footage) and its license BEFORE using it. Only licensed or royalty-free assets are allowed; the publish checklist checks this log.',
+        inputSchema: {
+          asset_path: z.string().describe('Where the file lives in the repo'),
+          kind: z.enum(['music', 'sfx', 'font', 'image', 'footage', 'other']),
+          title: z.string(),
+          author: z.string().optional(),
+          source: z.string().describe('Library or site, e.g. "Freesound", "YouTube Audio Library", "own recording"'),
+          source_url: z.string().optional(),
+          license: z.string().describe('e.g. "CC0 1.0", "CC BY 4.0", "Pixabay Content License"'),
+          license_url: z.string().optional(),
+          attribution: z.string().optional().describe('Required credit line, if the license asks for one'),
+          task: z.string().optional(),
+        },
+      },
+      ((a: any) => {
+        const task = a.task ? core.tasks.resolve(project.id, a.task) : core.tasks.find(run.focus_task_id);
+        const { task: _t, ...rest } = a;
+        const l = core.studio.logLicense(project.id, { ...rest, task_id: task?.parent_id ?? task?.id ?? null }, actor);
+        return { logged: l.id, note: l.attribution ? 'Remember to put the attribution in the description.' : 'Logged.' };
+      }),
+    );
+
+    reg(
+      'list_asset_licenses',
+      { description: 'List logged asset licenses for an episode (epic key) or the whole channel.', inputSchema: { episode: z.string().optional() } },
+      ((a: { episode?: string }) => {
+        if (!a.episode) return core.studio.listLicenses(project.id);
+        const epic = core.tasks.resolve(project.id, a.episode);
+        const ids = [epic.id, ...core.tasks.list(project.id, { parentId: epic.id, includeClosed: true }).map((t) => t.id)];
+        return core.studio.listLicenses(project.id, ids);
+      }),
+    );
+  }
+
   if (access.mode === 'runner') {
     // Not for direct use by the agent: Claude Code calls this through --permission-prompt-tool.
     s.registerTool(
@@ -405,4 +496,14 @@ export function buildMcpServer(core: Core, access: McpAccess): McpServer {
   }
 
   return s;
+}
+
+/** Studio tools are only offered to agents of studio projects. */
+function project_kind(core: Core, access: McpAccess): string {
+  try {
+    return access.resolve().project.kind;
+  } catch {
+    // Cloud sessions resolve their run after start_run; studio media needs runner mode anyway.
+    return 'software';
+  }
 }

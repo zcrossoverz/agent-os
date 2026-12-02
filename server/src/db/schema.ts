@@ -316,4 +316,61 @@ ALTER TABLE runs ADD COLUMN session_url TEXT;
 ALTER TABLE runs ADD COLUMN last_activity_at TEXT;
 `,
   },
+  {
+    version: 3,
+    sql: `
+-- Studio: projects that produce animated videos instead of software. A studio project is a
+-- channel; episodes are epics whose stage tasks follow the channel's pipeline.
+ALTER TABLE projects ADD COLUMN kind TEXT NOT NULL DEFAULT 'software';  -- software | studio
+ALTER TABLE projects ADD COLUMN studio TEXT NOT NULL DEFAULT '{}';      -- studio settings (pipeline, voice, render, gates)
+
+ALTER TABLE tasks ADD COLUMN stage TEXT;                                -- studio pipeline stage key, e.g. P4
+ALTER TABLE tasks ADD COLUMN gate INTEGER NOT NULL DEFAULT 0;          -- 1 = owner approval gate before the stage completes
+
+-- Files an agent produced on a runner (previews, renders, stills, audio) that the dashboard can show.
+CREATE TABLE media (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+  run_id TEXT REFERENCES runs(id) ON DELETE SET NULL,
+  agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL,                              -- video | audio | image | subtitle | document | other
+  label TEXT NOT NULL,
+  rel_path TEXT NOT NULL,                          -- path inside the agent's worktree when registered
+  upload INTEGER NOT NULL DEFAULT 1,               -- 0 = keep on the runner, record metadata only
+  status TEXT NOT NULL DEFAULT 'pending',          -- pending | uploaded | local | failed
+  status_detail TEXT,
+  mime TEXT,
+  size INTEGER,
+  sha256 TEXT,
+  storage_path TEXT,                               -- control-plane file (uploaded media only)
+  runner_path TEXT,                                -- absolute path on the runner
+  meta TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX idx_media_project ON media(project_id, created_at);
+CREATE INDEX idx_media_task ON media(task_id);
+CREATE INDEX idx_media_run ON media(run_id, status);
+
+-- Every third-party asset (music, SFX, fonts, images) with its license, for the publish checklist.
+CREATE TABLE asset_licenses (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+  asset_path TEXT NOT NULL,
+  kind TEXT NOT NULL,                              -- music | sfx | font | image | footage | other
+  title TEXT NOT NULL,
+  author TEXT,
+  source TEXT NOT NULL,
+  source_url TEXT,
+  license TEXT NOT NULL,
+  license_url TEXT,
+  attribution TEXT,
+  logged_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_licenses_project ON asset_licenses(project_id, created_at);
+`,
+  },
 ];

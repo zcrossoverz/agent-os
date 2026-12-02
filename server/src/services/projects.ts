@@ -20,6 +20,8 @@ export interface CreateProjectInput {
   workspace_mode?: WorkspaceMode;
   /** Write-only. Fine-grained token with Contents read/write on the repo; stored encrypted. Empty string clears it. */
   github_token?: string | null;
+  /** studio: the project is an animation channel (see services/studio.ts). */
+  kind?: 'software' | 'studio';
 }
 
 export class ProjectService {
@@ -75,6 +77,7 @@ export class ProjectService {
         push_on_merge: input.push_on_merge ?? false,
         limits: JSON.stringify({ ...DEFAULT_LIMITS, ...(input.limits ?? {}) }),
         workspace_mode: workspaceMode,
+        kind: input.kind === 'studio' ? 'studio' : 'software',
         github_token_enc: input.github_token?.trim() ? this.core.secrets.encrypt(input.github_token.trim()) : null,
         created_at: now,
         updated_at: now,
@@ -100,6 +103,10 @@ export class ProjectService {
       if (patch[k] !== undefined) row[k] = patch[k];
     }
     if (patch.push_on_merge !== undefined) row.push_on_merge = patch.push_on_merge;
+    if (patch.kind !== undefined) {
+      if (!['software', 'studio'].includes(patch.kind)) throw badRequest('Invalid project kind');
+      row.kind = patch.kind;
+    }
     if (patch.workspace_mode !== undefined) {
       if (!['runner', 'github'].includes(patch.workspace_mode)) throw badRequest('Invalid workspace mode');
       row.workspace_mode = patch.workspace_mode;

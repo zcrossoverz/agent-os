@@ -15,6 +15,7 @@ import { RunService } from '../services/runs.js';
 import { KnowledgeService } from '../services/knowledge.js';
 import { SecretBox } from './secrets.js';
 import { GitHubService } from '../services/github.js';
+import { StudioService } from '../services/studio.js';
 
 export interface ServerConfig {
   dataDir: string;
@@ -77,7 +78,8 @@ export interface Change {
     | 'activity'
     | 'docs'
     | 'decisions'
-    | 'commits';
+    | 'commits'
+    | 'media';
   projectId?: string | null;
   id?: string;
   data?: unknown;
@@ -111,6 +113,7 @@ export class Core {
   readonly knowledge: KnowledgeService;
   readonly secrets: SecretBox;
   readonly github: GitHubService;
+  readonly studio: StudioService;
 
   constructor(readonly config: ServerConfig) {
     this.db = new Db(config.dbFile);
@@ -125,6 +128,7 @@ export class Core {
     this.runs = new RunService(this);
     this.knowledge = new KnowledgeService(this);
     this.github = new GitHubService(this);
+    this.studio = new StudioService(this);
   }
 
   activity(

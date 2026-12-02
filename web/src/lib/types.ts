@@ -69,6 +69,8 @@ export interface Project {
   archived: boolean;
   created_at: string;
   updated_at: string;
+  kind?: 'software' | 'studio';
+  studio?: Record<string, any>;
 }
 
 export interface Agent {
@@ -168,6 +170,8 @@ export interface Task {
   created_at: string;
   updated_at: string;
   completed_at: string | null;
+  stage?: string | null;
+  gate?: boolean;
   depends_on?: string[];
 }
 
@@ -291,6 +295,7 @@ export type ApprovalKind =
   | 'permission'
   | 'merge'
   | 'plan'
+  | 'gate'
   | 'other';
 
 export interface Approval {
@@ -387,5 +392,69 @@ export interface UnansweredItem {
   message_id: string;
   body: string;
   agent_id: string;
+  created_at: string;
+}
+
+export interface Media {
+  id: string;
+  project_id: string;
+  task_id: string | null;
+  run_id: string | null;
+  agent_id: string | null;
+  kind: 'video' | 'audio' | 'image' | 'subtitle' | 'document' | 'other';
+  label: string;
+  rel_path: string;
+  upload: boolean;
+  status: 'pending' | 'uploaded' | 'local' | 'failed';
+  status_detail: string | null;
+  mime: string | null;
+  size: number | null;
+  runner_path: string | null;
+  created_at: string;
+}
+
+export interface StageDef {
+  key: string;
+  title: string;
+  role: string;
+  reviewer?: string;
+  gate: boolean;
+  description: string;
+  acceptance: string;
+}
+
+export interface StudioConfig {
+  pipeline: StageDef[];
+  gateMode: 'manual' | 'auto';
+  episodeDir: string;
+  tts: { provider: string; voice: string; speed: number; lang: string };
+  render: { previewHeight: number; finalHeight: number; fps: number; aspect: string };
+  loudness: { integratedLufs: number; truePeakDb: number; lra: number };
+  imageApi: { enabled: boolean; provider: string | null };
+  maxUploadMb: number;
+}
+
+export interface Episode {
+  epic: Task;
+  code: string;
+  dir: string;
+  stages: (Task & { media_count: number; pending_gate: number | null })[];
+  current_stage: string | null;
+  progress: { done: number; total: number };
+  media_count: number;
+}
+
+export interface AssetLicense {
+  id: string;
+  task_id: string | null;
+  asset_path: string;
+  kind: string;
+  title: string;
+  author: string | null;
+  source: string;
+  source_url: string | null;
+  license: string;
+  license_url: string | null;
+  attribution: string | null;
   created_at: string;
 }

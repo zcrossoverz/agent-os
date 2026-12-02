@@ -140,6 +140,14 @@ export class MockDriver implements AgentDriver {
     fs.writeFileSync(file, `# ${focus.key}: ${focus.title}\n\nImplemented by ${agent.name} (mock agent).\n\nRevision ${Number(revision) + 1}\n`);
     await git(ctx.workspace, ['add', '-A'], { env: ctx.env });
     await git(ctx.workspace, ['commit', '-m', `${focus.key}: ${focus.title}`], { env: ctx.env });
+    if (a.project.kind === 'studio') {
+      // Studio crews register what they produced so the owner can review it at the gate.
+      const out = path.join(ctx.workspace, 'out');
+      fs.mkdirSync(out, { recursive: true });
+      const rel = `out/${focus.key.toLowerCase()}-preview.txt`;
+      fs.writeFileSync(path.join(ctx.workspace, rel), `Preview of ${focus.key} by ${agent.name} (mock).\n`);
+      await call('register_media', { path: rel, label: `${focus.key} preview`, task: focus.key });
+    }
     await call('submit_for_review', { task: focus.key, summary: `Implemented ${focus.title}. Added ${path.relative(ctx.workspace, file)}. (Mock agent: no tests to run.)` });
     notes.push(`implemented and submitted ${focus.key}`);
     return `Done: ${notes.join('; ')}.`;

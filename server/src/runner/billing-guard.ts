@@ -39,6 +39,31 @@ const PASS_THROUGH = [
   'REQUESTS_CA_BUNDLE',
   'GIT_SSL_CAINFO',
   'CURL_CA_BUNDLE',
+  // Windows runners: without these, child processes (git, python, ffmpeg, Claude Code itself) fail.
+  'SystemRoot',
+  'SYSTEMROOT',
+  'windir',
+  'WINDIR',
+  'ComSpec',
+  'COMSPEC',
+  'PATHEXT',
+  'USERPROFILE',
+  'USERNAME',
+  'HOMEDRIVE',
+  'HOMEPATH',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'ProgramData',
+  'ProgramFiles',
+  'ProgramFiles(x86)',
+  'ProgramW6432',
+  'CommonProgramFiles',
+  'TEMP',
+  'TMP',
+  'NUMBER_OF_PROCESSORS',
+  'PROCESSOR_ARCHITECTURE',
+  'OS',
+  'CLAUDE_CODE_GIT_BASH_PATH',
 ];
 
 /** Variables that must never reach a subscription run, even if someone passes them explicitly. */
@@ -46,7 +71,13 @@ export const FORBIDDEN_ENV = /^(ANTHROPIC_|CLAUDE_CODE_USE_|AWS_BEARER_TOKEN_BED
 
 export function buildChildEnv(opts: { configDir: string | null; extra?: NodeJS.ProcessEnv; noProxyHosts?: string[]; oauthToken?: string | null }): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
-  for (const k of PASS_THROUGH) if (process.env[k] !== undefined) env[k] = process.env[k];
+  const seen = new Set<string>();
+  for (const k of PASS_THROUGH) {
+    // Windows env names are case-insensitive: copy each variable once.
+    if (process.env[k] === undefined || (process.platform === 'win32' && seen.has(k.toUpperCase()))) continue;
+    seen.add(k.toUpperCase());
+    env[k] = process.env[k];
+  }
   for (const [k, v] of Object.entries(process.env)) if (k.startsWith('LC_') && v !== undefined) env[k] = v;
   if (opts.configDir) env.CLAUDE_CONFIG_DIR = opts.configDir;
   if (opts.oauthToken) env.CLAUDE_CODE_OAUTH_TOKEN = opts.oauthToken; // subscription token from `claude setup-token`

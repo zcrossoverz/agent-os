@@ -6,6 +6,7 @@ import { api, useAction } from '../../lib/api';
 import { useMessages, useTask, useTasks } from '../../lib/queries';
 import type { Task, TaskStatus } from '../../lib/types';
 import { useProjectCtx } from './ProjectLayout';
+import { MediaGallery } from '../../components/Media';
 import { ActivityList } from '../../components/Activity';
 import { Avatar, Badge, Drawer, Loading, Markdown, OwnerAvatar, RelTime, SectionTitle, StatusChip } from '../../components/ui';
 import { NewTaskModal } from './Board';
@@ -161,6 +162,12 @@ function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
             <SectionTitle>Acceptance criteria</SectionTitle>
             <EditableText value={t.acceptance_criteria} onSave={(v) => patch.mutate({ acceptance_criteria: v })} placeholder="No acceptance criteria" />
           </section>
+          {project.kind === 'studio' && (
+            <section>
+              <SectionTitle>Media{t.gate ? ' · ✋ gated stage' : ''}</SectionTitle>
+              <MediaGallery taskId={t.id} empty="Nothing registered yet. Agents register previews, renders and stills with register_media." />
+            </section>
+          )}
 
           <section>
             <SectionTitle

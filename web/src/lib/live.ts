@@ -13,16 +13,17 @@ const TOPIC_KEYS: Record<string, string[]> = {
   agents: ['agents', 'agent', 'overview', 'project', 'metrics'],
   accounts: ['accounts', 'overview', 'agents'],
   runners: ['runners', 'overview', 'accounts'],
-  tasks: ['tasks', 'task', 'overview', 'project', 'git', 'metrics'],
+  tasks: ['tasks', 'task', 'overview', 'project', 'git', 'metrics', 'episodes'],
   messages: ['messages', 'conversations', 'overview', 'task', 'project'],
   conversations: ['conversations'],
-  approvals: ['approvals', 'overview', 'project', 'task'],
+  approvals: ['approvals', 'overview', 'project', 'task', 'episodes'],
   runs: ['runs', 'run', 'agents', 'agent', 'project', 'task', 'git', 'metrics'],
   run_events: ['runEvents'],
   activity: ['activity', 'overview', 'task'],
   docs: ['docs', 'doc'],
   decisions: ['decisions'],
   commits: ['git', 'task'],
+  media: ['media', 'episodes', 'licenses'],
 };
 
 /** Subscribe to the server's change stream and invalidate affected queries. */

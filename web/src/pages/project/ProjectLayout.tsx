@@ -18,6 +18,7 @@ import { KnowledgePage } from './Knowledge';
 import { GitPage } from './Git';
 import { SettingsPage } from './Settings';
 import { TaskDrawer } from './TaskDrawer';
+import { EpisodesPage } from './Episodes';
 
 interface Ctx {
   project: ProjectWithStats;
@@ -78,7 +79,7 @@ export function ProjectLayout() {
                 <span className={clsx('flex size-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.15)]', avatarColor(p.id))}>{p.name[0]?.toUpperCase()}</span>
                 <h1 className="truncate text-lg font-semibold tracking-tight">{p.name}</h1>
                 <Badge>{p.key}</Badge>
-                <Badge tone="indigo">{p.coordination_mode === 'pm_led' ? 'PM-led' : 'Collaborative'}</Badge>
+                {p.kind === 'studio' ? <Badge tone="violet">Studio</Badge> : <Badge tone="indigo">{p.coordination_mode === 'pm_led' ? 'PM-led' : 'Collaborative'}</Badge>}
               </div>
               <p className="mt-0.5 line-clamp-1 max-w-2xl text-sm text-zinc-500">{p.description || 'No description'}</p>
             </div>
@@ -86,6 +87,7 @@ export function ProjectLayout() {
           </div>
           <nav className="mt-3 flex gap-5 overflow-x-auto scrollbar-thin md:mt-4 md:gap-6">
             {tab(base, 'Overview')}
+            {p.kind === 'studio' && tab(`${base}/episodes`, 'Episodes')}
             {tab(`${base}/board`, 'Board')}
             {tab(`${base}/chat`, 'Chat', p.stats.unansweredOwner)}
             {tab(`${base}/agents`, 'Agents', p.stats.agentsInError)}
@@ -100,6 +102,7 @@ export function ProjectLayout() {
         <div className="min-h-0 flex-1 overflow-y-auto">
           <Routes>
             <Route index element={<ProjectOverview />} />
+            <Route path="episodes" element={<EpisodesPage />} />
             <Route path="board" element={<BoardPage />} />
             <Route path="chat" element={<ChatPage />} />
             <Route path="chat/:conversationId" element={<ChatPage />} />
