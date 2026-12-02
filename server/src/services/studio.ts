@@ -445,7 +445,7 @@ export class StudioService {
           agentId: null,
           taskId: t.id,
           kind: 'gate',
-          title: `Gate ${t.stage ?? ''}: ${t.title}`,
+          title: `Gate: ${t.title}`,
           description: `${epic ? `**Episode:** ${epic.title}\n\n` : ''}Review this stage's output (the media below and branch \`${branch}\`). Approve to complete the stage and start the next one; reject with notes to send it back.${summary ? `\n\n**Summary from the crew:**\n${truncate(summary, 4000)}` : ''}`,
           payload: { stage: t.stage },
         },

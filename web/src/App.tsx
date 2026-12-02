@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { LayoutDashboard, KeyRound, Plus, LogOut, Moon, Sun, Monitor, Pause, Menu, X } from 'lucide-react';
+import { LayoutDashboard, KeyRound, Plus, Clapperboard, LogOut, Moon, Sun, Monitor, Pause, Menu, X } from 'lucide-react';
 import { useTheme } from './lib/theme';
 import { avatarColor } from './lib/format';
 import { api, get, queryClient } from './lib/api';
@@ -12,6 +12,7 @@ import { Loading, LogoMark, Toasts } from './components/ui';
 import { OverviewPage } from './pages/Overview';
 import { AccountsPage } from './pages/Accounts';
 import { NewProjectPage } from './pages/NewProject';
+import { NewChannelPage } from './pages/NewChannel';
 import { ProjectLayout } from './pages/project/ProjectLayout';
 import { LoginPage } from './pages/Login';
 
@@ -61,6 +62,7 @@ function Shell({ version }: { version: string }) {
           <Route path="/" element={<OverviewPage />} />
           <Route path="/accounts" element={<AccountsPage />} />
           <Route path="/projects/new" element={<NewProjectPage />} />
+          <Route path="/channels/new" element={<NewChannelPage />} />
           <Route path="/p/:projectId/*" element={<ProjectLayout />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -130,9 +132,14 @@ function Sidebar({ live, version, open, onClose }: { live: string; version: stri
       </nav>
       <div className="mt-6 flex items-center justify-between px-[18px]">
         <span className="eyebrow">Projects</span>
-        <NavLink to="/projects/new" className="rounded-md p-1 text-zinc-500 transition hover:bg-zinc-200/60 hover:text-zinc-900 dark:hover:bg-white/[0.06] dark:hover:text-white" title="New project">
-          <Plus className="size-3.5" />
-        </NavLink>
+        <span className="flex items-center gap-0.5">
+          <NavLink to="/channels/new" className="rounded-md p-1 text-zinc-500 transition hover:bg-zinc-200/60 hover:text-zinc-900 dark:hover:bg-white/[0.06] dark:hover:text-white" title="New animation channel">
+            <Clapperboard className="size-3.5" />
+          </NavLink>
+          <NavLink to="/projects/new" className="rounded-md p-1 text-zinc-500 transition hover:bg-zinc-200/60 hover:text-zinc-900 dark:hover:bg-white/[0.06] dark:hover:text-white" title="New project">
+            <Plus className="size-3.5" />
+          </NavLink>
+        </span>
       </div>
       <nav className="mt-1.5 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2.5 pb-3">
         {data?.projects.map((p) => {

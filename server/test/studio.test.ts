@@ -86,13 +86,13 @@ describe('studio gates', () => {
     const t = submitAndReview(core, project.id, p2.id);
     expect(t.merge_state).toBe('pending_approval');
     const gate = core.approvals.list({ projectId: project.id, status: 'pending' }).find((a) => a.kind === 'gate')!;
-    expect(gate.title).toContain('Gate P2');
+    expect(gate.title).toBe('Gate: EP05 · P2 Preview');
     expect(gate.description).toContain('Preview rendered: 5:42');
     expect(core.studio.episode(ep.epic.id).stages[1].pending_gate).toBe(gate.number);
 
     core.approvals.decide(gate.id, 'approved', 'Ship it', 'owner');
     expect(core.tasks.get(p2.id).merge_state).toBe('queued');
-    expect(core.knowledge.listDecisions(project.id).some((d) => d.title.includes('Gate P2') && d.decision.includes('Ship it'))).toBe(true);
+    expect(core.knowledge.listDecisions(project.id).some((d) => d.title.includes('Gate: EP05 · P2') && d.decision.includes('Ship it'))).toBe(true);
   });
 
   it('manual mode: rejecting the gate sends the stage back with the notes', () => {

@@ -2,6 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { get } from './api';
 import type {
   Account,
+  AssetLicense,
+  Episode,
+  Media,
+  StudioConfig,
   ActivityEntry,
   Agent,
   AgentRow,
@@ -62,3 +66,8 @@ export const useGit = (projectId: string) =>
   });
 export const useAccounts = () => useQuery({ queryKey: ['accounts'], queryFn: () => get<Account[]>('/api/accounts') });
 export const useRunners = () => useQuery({ queryKey: ['runners'], queryFn: () => get<Runner[]>('/api/runners') });
+
+export const useEpisodes = (projectId: string, enabled = true) => useQuery({ queryKey: ['episodes', projectId], queryFn: () => get<Episode[]>(`/api/projects/${projectId}/episodes`), enabled: !!projectId && enabled });
+export const useTaskMedia = (taskId: string | null) => useQuery({ queryKey: ['media', 'task', taskId], queryFn: () => get<Media[]>(`/api/tasks/${taskId}/media`), enabled: !!taskId });
+export const useLicenses = (projectId: string) => useQuery({ queryKey: ['licenses', projectId], queryFn: () => get<AssetLicense[]>(`/api/projects/${projectId}/licenses`), enabled: !!projectId });
+export const useStudioConfig = (projectId: string, enabled = true) => useQuery({ queryKey: ['project', 'studio', projectId], queryFn: () => get<StudioConfig>(`/api/projects/${projectId}/studio`), enabled: !!projectId && enabled });

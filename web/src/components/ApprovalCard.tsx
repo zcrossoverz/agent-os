@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
-import { ShieldAlert, GitMerge, ListChecks, Building2, Lock, Rocket, Trash2, HelpCircle, Terminal } from 'lucide-react';
+import { ShieldAlert, GitMerge, ListChecks, Building2, Lock, Rocket, Trash2, HelpCircle, Terminal, Clapperboard } from 'lucide-react';
+import { MediaGallery } from './Media';
 import { api, useAction } from '../lib/api';
 import type { Approval } from '../lib/types';
 import { Badge, Markdown, RelTime } from './ui';
@@ -15,6 +16,7 @@ const KIND: Record<string, { label: string; icon: any; tone: any }> = {
   decision: { label: 'Decision', icon: HelpCircle, tone: 'indigo' },
   merge: { label: 'Merge', icon: GitMerge, tone: 'emerald' },
   plan: { label: 'Plan', icon: ListChecks, tone: 'sky' },
+  gate: { label: 'Gate', icon: Clapperboard, tone: 'violet' },
   other: { label: 'Other', icon: ShieldAlert, tone: 'zinc' },
 };
 
@@ -52,10 +54,15 @@ export function ApprovalCard({ a, agentName, projectSlug, projectName, compact }
           </button>
           <div className="text-xs text-zinc-500">Requested by {agentName ?? (a.agent_id ? 'an agent' : 'AgentOS')}</div>
           {expanded && a.description && <Markdown className="mt-2 rounded-lg bg-zinc-50 p-3 dark:bg-ink-950/60">{a.description}</Markdown>}
+          {expanded && a.kind === 'gate' && a.task_id && (
+            <div className="mt-2">
+              <MediaGallery taskId={a.task_id} empty="No media registered for this stage yet." />
+            </div>
+          )}
           {!pending && a.decision_note && <div className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">Note: {a.decision_note}</div>}
           {pending && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              {expanded && <input className="input min-w-48 flex-1" placeholder="Optional note to the agent…" value={note} onChange={(e) => setNote(e.target.value)} />}
+              {expanded && <input className="input min-w-48 flex-1" placeholder={a.kind === 'gate' ? 'Notes for the crew (required context if you reject)…' : 'Optional note to the agent…'} value={note} onChange={(e) => setNote(e.target.value)} />}
               <button className="btn btn-primary btn-sm" disabled={decide.isPending} onClick={() => decide.mutate('approved')}>
                 Approve
               </button>
